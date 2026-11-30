@@ -515,8 +515,8 @@
           <span>時薪 500 元</span>
         </div>
         <div class="rule-item">
-          <strong>私接 CP550</strong>
-          <span>時薪 550 元</span>
+          <strong>私接 CPXXX</strong>
+          <span>依數字計時薪（例：CP550 = 550 元/hr）</span>
         </div>
         <div class="rule-item">
           <strong>浴室清潔 / 精緻浴室 / 浴室中重度髒污清潔</strong>
@@ -912,15 +912,17 @@
         };
       }
 
-      // Rule 2: cp550 -> 時薪 550 (check before cp!)
-      if (lowerSum.includes('cp550')) {
-        const basePay = Math.round(hours * 550);
+      // Rule 2: CPXXX -> 時薪為 XXX 數字 (check before generic CP!)
+      const cpNumMatch = sum.match(/cp\s*(\d+)/i);
+      if (cpNumMatch) {
+        const rate = parseInt(cpNumMatch[1], 10);
+        const basePay = Math.round(hours * rate);
         return {
           platform: '私接',
-          serviceType: 'CP550',
-          category: '私接 - CP550',
-          ruleText: '時薪 550 元' + (hasHeavyDirt ? ' (+中重度加價)' : ''),
-          baseHourly: 550,
+          serviceType: `CP${rate}`,
+          category: `私接 - CP${rate}`,
+          ruleText: `時薪 ${rate} 元` + (hasHeavyDirt ? ' (+中重度加價)' : ''),
+          baseHourly: rate,
           basePay,
           extraHourly: 0,
           hasHeavyDirt,
