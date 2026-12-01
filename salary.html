@@ -531,6 +531,35 @@
           <span>明細列附空格手動填入增加時薪</span>
         </div>
       </div>
+
+      <!-- Peak Season Date Range Settings -->
+      <div style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border-color);">
+        <div class="form-label" style="margin-bottom:8px; color:var(--text-primary);">🔥 旺季手動設定日期區間（期間內該平台時薪自動 +100 元）</div>
+        <div class="grid-2" style="margin-bottom:0; gap:10px;">
+          <div style="background:#F9F9FB; border:1px solid var(--border-color); border-radius:10px; padding:10px 12px;">
+            <div class="row-inline" style="justify-content:space-between; margin-bottom:6px;">
+              <strong style="font-size:13px;">大管家平台 旺季區間</strong>
+              <button class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:11px;" onclick="clearPeakRange('dajia')">清除</button>
+            </div>
+            <div class="row-inline" style="gap:6px;">
+              <input type="date" id="dajiaPeakStart" class="input" style="flex:1; padding:7px 8px; font-size:13px;">
+              <span style="font-size:13px; color:var(--text-secondary);">～</span>
+              <input type="date" id="dajiaPeakEnd" class="input" style="flex:1; padding:7px 8px; font-size:13px;">
+            </div>
+          </div>
+          <div style="background:#F9F9FB; border:1px solid var(--border-color); border-radius:10px; padding:10px 12px;">
+            <div class="row-inline" style="justify-content:space-between; margin-bottom:6px;">
+              <strong style="font-size:13px;">幫棒平台 旺季區間</strong>
+              <button class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:11px;" onclick="clearPeakRange('bangbang')">清除</button>
+            </div>
+            <div class="row-inline" style="gap:6px;">
+              <input type="date" id="bangbangPeakStart" class="input" style="flex:1; padding:7px 8px; font-size:13px;">
+              <span style="font-size:13px; color:var(--text-secondary);">～</span>
+              <input type="date" id="bangbangPeakEnd" class="input" style="flex:1; padding:7px 8px; font-size:13px;">
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Settings: Gemini API + Google OAuth -->
@@ -816,6 +845,15 @@
         if (e.target.value) localStorage.setItem('selectedCalendarId', e.target.value);
       });
 
+      ['dajiaPeakStart', 'dajiaPeakEnd', 'bangbangPeakStart', 'bangbangPeakEnd'].forEach(id => {
+        const el = document.getElementById(id);
+        el.value = localStorage.getItem(id) || '';
+        el.addEventListener('change', (e) => {
+          localStorage.setItem(id, e.target.value);
+          recalculateAllEvents();
+        });
+      });
+
       restoreGoogleSession();
     });
 
@@ -833,7 +871,56 @@
     // ==========================================
     // Salary Classification & Calculation Logic
     // ==========================================
-    function classifyAndCalculate(summary = '', description = '', hours = 0) {
+    function normalizeDateStr(str = '') {
+      const m = String(str).trim().match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (!m) return '';
+      return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    }
+
+    function isPeakSeason(platform, dateStr) {
+      const d = normalizeDateStr(dateStr);
+      if (!d) return false;
+      let start = '', end = '';
+      if (platform === '大管家') {
+        start = document.getElementById('dajiaPeakStart')?.value || '';
+        end = document.getElementById('dajiaPeakEnd')?.value || '';
+      } else if (platform === '幫棒') {
+        start = document.getElementById('bangbangPeakStart')?.value || '';
+        end = document.getElementById('bangbangPeakEnd')?.value || '';
+      } else {
+        return false;
+      }
+      if (!start || !end) return false;
+      return d >= start && d <= end;
+    }
+
+    function clearPeakRange(prefix) {
+      const sId = prefix + 'PeakStart';
+      const eId = prefix + 'PeakEnd';
+      document.getElementById(sId).value = '';
+      document.getElementById(eId).value = '';
+      localStorage.removeItem(sId);
+      localStorage.removeItem(eId);
+      recalculateAllEvents();
+    }
+
+    function recalculateAllEvents() {
+      if (!eventsList.length) return;
+      eventsList = eventsList.map(ev => {
+        const extra = Number(ev.extraHourly) || 0;
+        const calc = classifyAndCalculate(ev.summary, ev.description, ev.hours, ev.date);
+        return {
+          ...ev,
+          ...calc,
+          included: ev.included,
+          extraHourly: extra,
+          pay: calc.pay + extra * (Number(ev.hours) || 0)
+        };
+      });
+      renderAll();
+    }
+
+    function classifyAndCalculate(summary = '', description = '', hours = 0, dateStr = '') {
       const sum = (summary || '').trim();
       const desc = (description || '').trim();
       const combined = `${sum} ${desc}`;
@@ -867,6 +954,11 @@
       else if (lowerSum.includes('cp')) platform = '私接';
       else if (sum.includes('幫棒')) platform = '幫棒';
 
+      const isPeak = isPeakSeason(platform, dateStr);
+      const peakHourlyBonus = isPeak ? 100 : 0;
+      const peakBonusPay = Math.round(hours * peakHourlyBonus);
+      const peakSuffix = isPeak ? '+旺季加價100元' : '';
+
       // Rule 0: 浴室清潔 / 精緻浴室 / 浴室中重度髒污(汙)清潔 -> 單次基本收費 700 元
       if (isBathroom) {
         const basePay = 700;
@@ -875,12 +967,14 @@
           platform,
           serviceType: '浴室清潔',
           category: `${catPrefix} - 浴室清潔`,
-          ruleText: '單次基本 700 元' + (hasHeavyDirt ? ' (+中重度加價)' : ''),
+          ruleText: '單次基本 700 元' + peakSuffix + (hasHeavyDirt ? ' (+中重度加價)' : ''),
           baseHourly: 0,
           basePay,
+          peakHourlyBonus,
+          isPeak,
           extraHourly: 0,
           hasHeavyDirt,
-          pay: basePay,
+          pay: basePay + peakBonusPay,
           included: true
         };
       }
@@ -902,12 +996,14 @@
           platform: '大管家',
           serviceType,
           category: `大管家 - ${serviceType}`,
-          ruleText: '時薪 400 元' + (hasHeavyDirt ? ' (+中重度加價)' : ''),
+          ruleText: '時薪400元' + peakSuffix + (hasHeavyDirt ? ' (+中重度加價)' : ''),
           baseHourly: 400,
           basePay,
+          peakHourlyBonus,
+          isPeak,
           extraHourly: 0,
           hasHeavyDirt,
-          pay: basePay,
+          pay: basePay + peakBonusPay,
           included: true
         };
       }
@@ -924,6 +1020,8 @@
           ruleText: `時薪 ${rate} 元` + (hasHeavyDirt ? ' (+中重度加價)' : ''),
           baseHourly: rate,
           basePay,
+          peakHourlyBonus: 0,
+          isPeak: false,
           extraHourly: 0,
           hasHeavyDirt,
           pay: basePay,
@@ -941,6 +1039,8 @@
           ruleText: '時薪 500 元' + (hasHeavyDirt ? ' (+中重度加價)' : ''),
           baseHourly: 500,
           basePay,
+          peakHourlyBonus: 0,
+          isPeak: false,
           extraHourly: 0,
           hasHeavyDirt,
           pay: basePay,
@@ -960,12 +1060,14 @@
           platform: '幫棒',
           serviceType,
           category: `幫棒 - ${serviceType}`,
-          ruleText: (gross > 0 ? `總收入 ${gross} × 67.2%` : '未偵測到總收入') + (hasHeavyDirt ? ' (+中重度加價)' : ''),
+          ruleText: (gross > 0 ? `總收入 ${gross} × 67.2%` : '未偵測到總收入') + peakSuffix + (hasHeavyDirt ? ' (+中重度加價)' : ''),
           baseHourly: 0,
           basePay,
+          peakHourlyBonus,
+          isPeak,
           extraHourly: 0,
           hasHeavyDirt,
-          pay: basePay,
+          pay: basePay + peakBonusPay,
           included: true
         };
       }
@@ -1124,6 +1226,7 @@
           <td>
             <strong>${escapeHtml(e.summary)}</strong><br>
             <span class="badge" style="margin-top:4px; display:inline-block;">${escapeHtml(e.category)}</span>
+            ${e.isPeak ? `<span class="badge badge-orange" style="margin-top:4px; display:inline-block;">🔥 旺季加價 +100元/hr</span>` : ''}
             ${e.hasHeavyDirt ? `
               <div style="margin-top:6px; background:#FFF3E0; border:1px solid #FF9500; border-radius:8px; padding:6px 8px; font-size:12px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                 <span style="color:#C76B00; font-weight:600;">⚠️ 中重度髒污加價 (元/hr)：</span>
@@ -1154,7 +1257,7 @@
       if (item.baseHourly > 0) {
         item.basePay = hrs * item.baseHourly;
       }
-      item.pay = (item.basePay || 0) + (item.extraHourly || 0) * hrs;
+      item.pay = (item.basePay || 0) + ((item.peakHourlyBonus || 0) + (item.extraHourly || 0)) * hrs;
       renderAll();
     }
 
@@ -1162,7 +1265,7 @@
       const extra = parseFloat(val) || 0;
       const item = eventsList[idx];
       item.extraHourly = extra;
-      item.pay = (item.basePay || 0) + extra * (item.hours || 0);
+      item.pay = (item.basePay || 0) + ((item.peakHourlyBonus || 0) + extra) * (item.hours || 0);
       renderAll();
     }
 
@@ -1172,14 +1275,15 @@
     }
 
     function addManualRow() {
+      const manualDate = document.getElementById('targetMonth').value + '-01';
       eventsList.push({
         id: 'manual-' + Date.now(),
-        date: document.getElementById('targetMonth').value + '-01',
+        date: manualDate,
         timeRange: '09:00 ~ 12:00',
         hours: 3,
         summary: '【CP】手動新增案件',
         description: '手動新增',
-        ...classifyAndCalculate('【CP】手動新增案件', '', 3)
+        ...classifyAndCalculate('【CP】手動新增案件', '', 3, manualDate)
       });
       renderAll();
     }
@@ -1233,7 +1337,7 @@
         const timeRange = ev.start?.dateTime ? `${formatTime(sDate)} ~ ${formatTime(eDate)}` : '整日';
         const summary = ev.summary || '(無標題)';
         const description = ev.description || '';
-        const calc = classifyAndCalculate(summary, description, hours);
+        const calc = classifyAndCalculate(summary, description, hours, date);
         return {
           id: ev.id || 'ev-' + idx,
           date,
@@ -1261,14 +1365,15 @@
         const hours = Math.max(0, (e - s) / 3600000);
         const summary = sumMatch[1].trim();
         const description = descMatch ? descMatch[1].replace(/\\n/g, '\n').replace(/\\,/g, ',').trim() : '';
+        const icsDate = formatDate(s);
         parsed.push({
           id: 'ics-' + parsed.length,
-          date: formatDate(s),
+          date: icsDate,
           timeRange: `${formatTime(s)} ~ ${formatTime(e)}`,
           hours: Number(hours.toFixed(2)),
           summary,
           description,
-          ...classifyAndCalculate(summary, description, hours)
+          ...classifyAndCalculate(summary, description, hours, icsDate)
         });
       }
       eventsList = parsed;
@@ -1312,7 +1417,7 @@
           hours = Math.max(0, ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60);
         }
         const summary = line;
-        const calc = classifyAndCalculate(summary, line, hours);
+        const calc = classifyAndCalculate(summary, line, hours, date);
         parsed.push({
           id: 'txt-' + parsed.length,
           date,
@@ -1387,14 +1492,15 @@ ${rawText}`;
           const hours = Number(item.hours) || 0;
           const summary = item.summary || '';
           const description = item.description || '';
+          const eventDate = item.date || '';
           return {
             id: 'ai-' + idx,
-            date: item.date || '',
+            date: eventDate,
             timeRange: item.timeRange || '',
             hours,
             summary,
             description,
-            ...classifyAndCalculate(summary, description, hours)
+            ...classifyAndCalculate(summary, description, hours, eventDate)
           };
         });
 
@@ -1846,7 +1952,7 @@ ${rawText}`;
       eventsList = sample.map((s, idx) => ({
         id: 'sample-' + idx,
         ...s,
-        ...classifyAndCalculate(s.summary, s.description, s.hours)
+        ...classifyAndCalculate(s.summary, s.description, s.hours, s.date)
       }));
       renderAll();
       showStatus('importStatus', '📋 已載入範例資料，可自由測試計算與試算表匯出！', 'info');
