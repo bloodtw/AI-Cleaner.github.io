@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>大管家手機一鍵同步 Google 日曆 - 設定精靈</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f2f2f7;
+      color: #1c1c1e;
+      margin: 0;
+      padding: 16px;
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    .card {
+      background: #fff;
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+    }
+    h1 {
+      font-size: 20px;
+      margin: 0 0 8px;
+    }
+    h2 {
+      font-size: 16px;
+      margin: 0 0 10px;
+      color: #007aff;
+    }
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    input[type="url"], textarea {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      border: 1px solid #d1d1d6;
+      border-radius: 10px;
+      font-size: 14px;
+      font-family: monospace;
+    }
+    textarea {
+      height: 110px;
+      resize: vertical;
+      margin-top: 8px;
+      background: #fafafa;
+    }
+    button {
+      margin-top: 10px;
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      background: #007aff;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #34c759;
+    }
+    .tip {
+      background: #fff9e6;
+      border-left: 4px solid #ffcc00;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      margin-top: 10px;
+    }
+    code {
+      background: #efeff4;
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>📱 大管家手機一鍵同步 Google 日曆</h1>
+      <p style="margin:0;color:#636366;font-size:14px;">
+        直接在手機已登入的大管家瀏覽器執行，不與電腦搶 IP/Session，並自動過濾已同步工單與金額。
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>步驟 1：貼上你的 Google Apps Script 網址</h2>
+      <label for="gasUrl">Web App URL（部署 gas-sync/Code.gs 後取得）</label>
+      <input type="url" id="gasUrl" placeholder="https://script.google.com/macros/s/....../exec" />
+      <button id="genBtn">產生手機書籤程式碼</button>
+      <textarea id="output" readonly placeholder="點擊上方按鈕後會產生 javascript:... 程式碼"></textarea>
+      <button id="copyBtn" class="secondary" style="display:none;">複製書籤程式碼</button>
+    </div>
+
+    <div class="card">
+      <h2>步驟 2：在 Android Chrome 加入書籤並使用</h2>
+      <ol style="padding-left:20px;margin:0;font-size:14px;">
+        <li>在手機 Chrome 隨便將一個網頁「加入書籤」，名稱改為 <code>同步日曆</code>，網址貼上剛才複製的 <code>javascript:...</code> 程式碼並儲存。</li>
+        <li>手機登入 <code>hkplatform.55688life.com.tw</code> 後，打開「接案行事曆 (<code>/JobSchedule</code>)」或任一工單明細頁。</li>
+        <li><strong>重要</strong>：在 Chrome <strong>上方網址列</strong>直接輸入 <code>同步日曆</code>，點選下方跳出的書籤即可執行（從書籤選單直接點選不會觸發腳本）。</li>
+      </ol>
+      <div class="tip">
+        💡 每次執行會自動把畫面上的新工單編號記在手機 <code>localStorage</code> 與 Google Apps Script 雲端清單中，不會重複建立行程。
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const INITIAL_IDS = [
+      "XC202402200002W12","XC202606290010W23","OC202610160001W04","MP202611230002W08","HC202611260007W01",
+      "XG202612020001W01","XC202609240002W05","HC202611290033W01","HC202611270004W01","HC202611290019W01",
+      "TT202611190009W03","XC202606290010W25","OC202607210005W11","OC202609040005W09","OC202606120003W11",
+      "TT202611060003W02","XC202606200001W06","OC202607230001W05","XC202603220003W10","XC202606290010W27",
+      "OC202610160001W05","OC202609040005W10","XC202609240002W06","XC202611090004W01","XC202606180003W06",
+      "XC202606290010W29","OC202609040005W11","OC202606120003W12","TT202611060003W03","XC202606290010W31",
+      "OC202610160001W06","OC202609040005W12","XC202609240002W07","OC202607230001W06","XC202606290010W33",
+      "OC202609040005W01","OC202611130001W01","OC202611060003W01","XC202609300007W02","XC202606290010W35",
+      "OC202610160001W07","OC202609040005W02","OC202607210005W12","XC202609240002W08","XC202606290010W37",
+      "OC202609040005W03","OC202611130001W02","OC202611060003W02","HC202611270012W01","XC202611090004W05",
+      "OC202607230001W07","XC202610050002W01","XC202609300016W12","XC202606290010W39","OC202610160001W08",
+      "XC202606290010W47","OC202609040005W04","XC202609240002W09","XC202606290010W41","XC202606290010W43",
+      "OC202610160001W09","OC202609040005W05","OC202611130001W03","OC202611060003W03","XC202609240002W10",
+      "OC202607230001W08","XC202606290010W45","OC202609040005W08","XC202610050002W02","OC202611130001W04",
+      "OC202611060003W04","XC202609240002W11","OC202607230001W09","XC202606290010W01","OC202610160001W11",
+      "OC202611130001W05","OC202611060003W05","XC202609240002W12","XC202606290010W03","OC202610160001W12",
+      "OC202611130001W06","OC202611060003W06","XC202609240002W13","OC202607230001W10","XC202606290010W05",
+      "OC202611130001W07","OC202611060003W07","XC202609240002W14","OC202607230001W11","OC202611130001W08",
+      "OC202611060003W08","XC202609240002W15","OC202611130001W09","OC202611060003W09","XC202609240002W16",
+      "OC202607230001W12","OC202611130001W10","OC202611060003W10","XC202609240002W17","XC202609240002W18",
+      "OC202611130001W11","OC202611060003W11","XC202609240002W19","OC202611130001W12","OC202611060003W12",
+      "XC202609240002W20","XC202609240002W21","XC202609240002W22","XC202609240002W23","XC202609240002W24"
+    ];
+
+    function buildBookmarklet(gasUrl) {
+      const fn = async function(GAS_URL, SEED_IDS) {
+        if (!location.hostname.includes('55688life.com.tw')) {
+          alert('請先開啟生活大管家後台網頁再點選此書籤！');
+          return;
+        }
+        const KEY = 'aiclean_synced_ids_v1';
+        let stored = [];
+        try { stored = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) {}
+        const synced = new Set([...SEED_IDS, ...(Array.isArray(stored) ? stored : [])]);
+
+        const links = Array.from(document.querySelectorAll('a[href*="/WorkOrders/"]'));
+        const pageMatch = location.pathname.match(/\/WorkOrders\/([A-Za-z0-9]+)/);
+        const foundIds = new Set();
+        if (pageMatch && pageMatch[1] !== 'PendingAcceptance' && pageMatch[1] !== 'PendingImageUpload' && pageMatch[1] !== 'GrabOrder') {
+          foundIds.add(pageMatch[1]);
+        }
+        links.forEach(a => {
+          const m = (a.getAttribute('href') || '').match(/\/WorkOrders\/([A-Za-z0-9]+)/);
+          if (m && !['PendingAcceptance', 'PendingImageUpload', 'GrabOrder'].includes(m[1])) {
+            foundIds.add(m[1]);
+          }
+        });
+
+        const newIds = Array.from(foundIds).filter(id => !synced.has(id));
+        if (newIds.length === 0) {
+          alert('目前畫面上沒有未同步的新工單（已略過 ' + foundIds.size + ' 筆已同步工單）。');
+          return;
+        }
+
+        const orders = [];
+        for (const id of newIds) {
+          try {
+            const res = await fetch('/api/order/getDetail', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', 'accept': 'application/json' },
+              body: JSON.stringify({ taskId: id })
+            });
+            const json = await res.json();
+            const d = json && json.data ? json.data : null;
+            if (!d) continue;
+            orders.push({
+              taskId: id,
+              serviceDate: d.serviceDate || '',
+              serviceStartTime: d.serviceStartTime || '',
+              serviceEndTime: d.serviceEndTime || '',
+              serviceName: d.serviceName || '',
+              serviceSubName: d.serviceSubName || '',
+              customerName: d.customerName || '',
+              phoneNumber: d.phoneNumber || '',
+              address: d.address || '',
+              csNote: d.remarks && d.remarks.memoToHousekeeper ? d.remarks.memoToHousekeeper : '',
+              custNote: d.remarks && d.remarks.memoByCustomer ? d.remarks.memoByCustomer : ''
+            });
+          } catch (err) {
+            console.error('Failed to fetch detail for', id, err);
+          }
+        }
+
+        if (orders.length === 0) {
+          alert('無法取得新工單明細，請確認目前是否仍在登入狀態。');
+          return;
+        }
+
+        await fetch(GAS_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'content-type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ orders })
+        });
+
+        orders.forEach(o => synced.add(o.taskId));
+        localStorage.setItem(KEY, JSON.stringify(Array.from(synced)));
+        alert('已送出 ' + orders.length + ' 筆新工單至 Google 日曆！（略過 ' + (foundIds.size - newIds.length) + ' 筆重複）');
+      };
+
+      const code = `javascript:(${fn.toString()})(${JSON.stringify(gasUrl)},${JSON.stringify(INITIAL_IDS)});`;
+      return code;
+    }
+
+    document.getElementById('genBtn').addEventListener('click', () => {
+      const url = document.getElementById('gasUrl').value.trim();
+      if (!url.startsWith('https://script.google.com/')) {
+        alert('請輸入正確的 Google Apps Script 網址（https://script.google.com/...）');
+        return;
+      }
+      document.getElementById('output').value = buildBookmarklet(url);
+      document.getElementById('copyBtn').style.display = 'block';
+    });
+
+    document.getElementById('copyBtn').addEventListener('click', async () => {
+      const out = document.getElementById('output');
+      out.select();
+      try {
+        await navigator.clipboard.writeText(out.value);
+        alert('已複製書籤程式碼！');
+      } catch (e) {
+        document.execCommand('copy');
+        alert('已複製書籤程式碼！');
+      }
+    });
+  </script>
+</body>
+</html>

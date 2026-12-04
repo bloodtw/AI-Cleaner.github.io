@@ -7,3 +7,7 @@ Thumbs.db
 # Sensitive environment files if any
 .env
 .env.local
+
+# Local synced order tracking & calendar exports (contains customer PII)
+synced_orders.json
+*.ics
