@@ -101,6 +101,7 @@
       <button id="genBtn">產生手機書籤程式碼</button>
       <textarea id="output" readonly placeholder="點擊上方按鈕後會產生 javascript:... 程式碼"></textarea>
       <button id="copyBtn" class="secondary" style="display:none;">複製書籤程式碼</button>
+      <button id="testBtn" style="background:#8e8e93;margin-top:8px;">複製「測試用」短書籤（確認 Chrome 是否支援）</button>
     </div>
 
     <div class="card">
@@ -186,7 +187,8 @@
       };
 
       const singleLineFn = fn.toString().replace(/\s*\n\s*/g, ' ').trim();
-      return 'javascript:void((' + singleLineFn + ')(' + JSON.stringify(gasUrl) + '));';
+      const rawJs = '(' + singleLineFn + ')(' + JSON.stringify(gasUrl) + ');';
+      return 'javascript:' + encodeURIComponent(rawJs);
     }
 
     document.getElementById('genBtn').addEventListener('click', () => {
@@ -208,6 +210,16 @@
       } catch (e) {
         document.execCommand('copy');
         alert('已複製書籤程式碼！');
+      }
+    });
+
+    document.getElementById('testBtn').addEventListener('click', async () => {
+      const testCode = 'javascript:alert("書籤功能正常")';
+      try {
+        await navigator.clipboard.writeText(testCode);
+        alert('已複製測試書籤！請貼到書籤網址並從網址列執行，看會不會跳出「書籤功能正常」。');
+      } catch (e) {
+        prompt('請手動複製這段測試程式碼：', testCode);
       }
     });
   </script>
