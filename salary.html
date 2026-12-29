@@ -534,29 +534,16 @@
 
       <!-- Peak Season Date Range Settings -->
       <div style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border-color);">
-        <div class="form-label" style="margin-bottom:8px; color:var(--text-primary);">🔥 旺季手動設定日期區間（期間內該平台時薪自動 +100 元）</div>
-        <div class="grid-2" style="margin-bottom:0; gap:10px;">
-          <div style="background:#F9F9FB; border:1px solid var(--border-color); border-radius:10px; padding:10px 12px;">
-            <div class="row-inline" style="justify-content:space-between; margin-bottom:6px;">
-              <strong style="font-size:13px;">大管家平台 旺季區間</strong>
-              <button class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:11px;" onclick="clearPeakRange('dajia')">清除</button>
-            </div>
-            <div class="row-inline" style="gap:6px;">
-              <input type="date" id="dajiaPeakStart" class="input" style="flex:1; padding:7px 8px; font-size:13px;">
-              <span style="font-size:13px; color:var(--text-secondary);">～</span>
-              <input type="date" id="dajiaPeakEnd" class="input" style="flex:1; padding:7px 8px; font-size:13px;">
-            </div>
+        <div class="form-label" style="margin-bottom:8px; color:var(--text-primary);">🔥 旺季手動設定日期區間（大管家期間內時薪自動 +100 元；幫棒一律依備註總收入 × 67.2% 計算）</div>
+        <div style="background:#F9F9FB; border:1px solid var(--border-color); border-radius:10px; padding:10px 12px; max-width:460px;">
+          <div class="row-inline" style="justify-content:space-between; margin-bottom:6px;">
+            <strong style="font-size:13px;">大管家平台 旺季區間</strong>
+            <button class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:11px;" onclick="clearPeakRange('dajia')">清除</button>
           </div>
-          <div style="background:#F9F9FB; border:1px solid var(--border-color); border-radius:10px; padding:10px 12px;">
-            <div class="row-inline" style="justify-content:space-between; margin-bottom:6px;">
-              <strong style="font-size:13px;">幫棒平台 旺季區間</strong>
-              <button class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:11px;" onclick="clearPeakRange('bangbang')">清除</button>
-            </div>
-            <div class="row-inline" style="gap:6px;">
-              <input type="date" id="bangbangPeakStart" class="input" style="flex:1; padding:7px 8px; font-size:13px;">
-              <span style="font-size:13px; color:var(--text-secondary);">～</span>
-              <input type="date" id="bangbangPeakEnd" class="input" style="flex:1; padding:7px 8px; font-size:13px;">
-            </div>
+          <div class="row-inline" style="gap:6px;">
+            <input type="date" id="dajiaPeakStart" class="input" style="flex:1; padding:7px 8px; font-size:13px;">
+            <span style="font-size:13px; color:var(--text-secondary);">～</span>
+            <input type="date" id="dajiaPeakEnd" class="input" style="flex:1; padding:7px 8px; font-size:13px;">
           </div>
         </div>
       </div>
@@ -845,7 +832,7 @@
         if (e.target.value) localStorage.setItem('selectedCalendarId', e.target.value);
       });
 
-      ['dajiaPeakStart', 'dajiaPeakEnd', 'bangbangPeakStart', 'bangbangPeakEnd'].forEach(id => {
+      ['dajiaPeakStart', 'dajiaPeakEnd'].forEach(id => {
         const el = document.getElementById(id);
         el.value = localStorage.getItem(id) || '';
         el.addEventListener('change', (e) => {
@@ -878,18 +865,11 @@
     }
 
     function isPeakSeason(platform, dateStr) {
+      if (platform !== '大管家') return false;
       const d = normalizeDateStr(dateStr);
       if (!d) return false;
-      let start = '', end = '';
-      if (platform === '大管家') {
-        start = document.getElementById('dajiaPeakStart')?.value || '';
-        end = document.getElementById('dajiaPeakEnd')?.value || '';
-      } else if (platform === '幫棒') {
-        start = document.getElementById('bangbangPeakStart')?.value || '';
-        end = document.getElementById('bangbangPeakEnd')?.value || '';
-      } else {
-        return false;
-      }
+      const start = document.getElementById('dajiaPeakStart')?.value || '';
+      const end = document.getElementById('dajiaPeakEnd')?.value || '';
       if (!start || !end) return false;
       return d >= start && d <= end;
     }
@@ -1048,7 +1028,7 @@
         };
       }
 
-      // Rule 4: 幫棒 -> 備註總收入 * 67.2%
+      // Rule 4: 幫棒 -> 一律依備註總收入 * 67.2%
       if (platform === '幫棒') {
         let gross = 0;
         const match = combined.match(/總收入[：:\s]*\$?\s*(\d+(?:\.\d+)?)/);
@@ -1060,14 +1040,14 @@
           platform: '幫棒',
           serviceType,
           category: `幫棒 - ${serviceType}`,
-          ruleText: (gross > 0 ? `總收入 ${gross} × 67.2%` : '未偵測到總收入') + peakSuffix + (hasHeavyDirt ? ' (+中重度加價)' : ''),
+          ruleText: (gross > 0 ? `總收入 ${gross} × 67.2%` : '未偵測到總收入') + (hasHeavyDirt ? ' (+中重度加價)' : ''),
           baseHourly: 0,
           basePay,
-          peakHourlyBonus,
-          isPeak,
+          peakHourlyBonus: 0,
+          isPeak: false,
           extraHourly: 0,
           hasHeavyDirt,
-          pay: basePay + peakBonusPay,
+          pay: basePay,
           included: true
         };
       }
